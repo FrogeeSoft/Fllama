@@ -12,9 +12,14 @@
     <div id="main-layout">
       <header class="app-bar">
         <div class="brand"><img class="brand-mark" src="fllama.png" alt="" width="29" height="29" /><span>Fllama</span></div>
-        <div class="app-bar-label"><span class="app-bar-divider"></span><span data-i18n="workspace_label">Agent workspace</span></div>
+        <div class="task-location">
+          <span id="task-location-icon" class="task-location-icon" data-icon="layers"></span>
+          <span id="task-project" class="task-project"></span>
+          <span class="breadcrumb-separator">/</span><strong id="task-title"></strong>
+        </div>
         <div class="app-bar-actions">
           <span id="running-count" class="running-count"></span>
+          <button id="toggle-inspector" type="button" class="icon-action" data-i18n-title="inspector_label" aria-label="Task inspector" aria-expanded="true" aria-controls="project-panel"><span data-icon="panel"></span></button>
           <button id="open-settings-btn" type="button" class="icon-action" data-i18n-title="settings_title" aria-label="Settings"><span data-icon="settings"></span></button>
         </div>
       </header>
@@ -38,38 +43,17 @@
 
         <main id="chat-main">
           <div id="task-tabs" class="task-tabs" role="group" aria-label="Open tasks" data-i18n-title="task_tabs"></div>
-          <header class="task-bar">
-            <div class="task-location">
-              <span id="task-location-icon" class="task-location-icon" data-icon="layers"></span>
-              <span id="task-project" class="task-project"></span>
-              <span class="breadcrumb-separator">/</span><strong id="task-title"></strong>
-            </div>
-            <div class="task-bar-actions">
-              <button id="toggle-inspector" type="button" class="icon-action" data-i18n-title="inspector_label" aria-expanded="true" aria-controls="project-panel"><span data-icon="panel"></span></button>
-            </div>
-          </header>
 
           <div id="chat">
             <div id="task-starter" class="task-starter">
-              <div class="routing-mark" aria-hidden="true">
-                <img class="routing-origin" src="fllama.png" alt="" width="46" height="46" />
-                <span class="routing-line top"></span><span class="routing-line middle"></span><span class="routing-line bottom"></span>
-                <span class="routing-agent top" data-icon="terminal"></span><span class="routing-agent middle" data-icon="git"></span><span class="routing-agent bottom" data-icon="layers"></span>
-              </div>
-              <h1 data-i18n="starter_title">What are we working on?</h1>
-              <p data-i18n="starter_description">Choose an agent and give it a task. Open a project to work with files and review changes.</p>
-              <div class="task-recipes">
-                <button class="recipe" type="button" data-recipe="explore"><span class="recipe-icon blue" data-icon="search"></span><span><strong data-i18n="recipe_explore">Explore a codebase</strong><small data-i18n="recipe_explore_detail">Map the structure and entry points</small></span><span class="recipe-arrow" data-icon="arrowUpRight"></span></button>
-                <button class="recipe" type="button" data-recipe="build"><span class="recipe-icon mint" data-icon="code"></span><span><strong data-i18n="recipe_build">Implement a change</strong><small data-i18n="recipe_build_detail">Turn a requirement into code</small></span><span class="recipe-arrow" data-icon="arrowUpRight"></span></button>
-                <button class="recipe" type="button" data-recipe="review"><span class="recipe-icon amber" data-icon="checklist"></span><span><strong data-i18n="recipe_review">Review code</strong><small data-i18n="recipe_review_detail">Find bugs and missing tests</small></span><span class="recipe-arrow" data-icon="arrowUpRight"></span></button>
-              </div>
+              <h1 data-i18n="new_task">New task</h1>
             </div>
             <div id="message-list"></div>
           </div>
 
           <div class="composer-area">
             <form id="chat-form">
-              <textarea id="user-input" rows="2" autocomplete="off" data-i18n-placeholder="input_placeholder" aria-label="Task prompt" placeholder="Describe a task for your agent…"></textarea>
+              <textarea id="user-input" rows="1" autocomplete="off" data-i18n-placeholder="input_placeholder" aria-label="Task prompt" placeholder="Describe your task"></textarea>
               <div class="composer-toolbar">
                 <div class="composer-options">
                   <label class="select-chip" data-i18n-title="provider_label"><span data-icon="terminal"></span><select id="provider-select" aria-label="Agent">
@@ -80,22 +64,23 @@
                   <label id="isolation-control" class="select-chip isolation-chip" hidden><span data-icon="git"></span><select id="isolation-select" aria-label="Run location"><option value="worktree" data-i18n="worktree_label">Worktree</option><option value="project" data-i18n="project_folder">Project folder</option></select><span class="select-chevron" data-icon="chevronDown"></span></label>
                   <button id="configure-team" type="button" class="team-mode-button" aria-pressed="false" data-i18n-title="team_mode"><span data-icon="layers"></span><span data-i18n="team_mode">Team mode</span></button>
                 </div>
-                <button id="send-btn" type="submit" class="run-button"><span data-i18n="send_btn">Run task</span><span data-icon="arrowUp"></span></button>
+                <button id="send-btn" type="submit" class="run-button" data-i18n-title="send_btn" aria-label="Run task"><span data-icon="arrowUp"></span></button>
                 <button id="stop-btn" type="button" class="stop-button" hidden><span data-icon="stop"></span><span data-i18n="stop_btn">Stop</span></button>
               </div>
             </form>
-            <div class="composer-caption"><span id="composer-context"></span><span class="composer-shortcut"><kbd>↵</kbd> <span data-i18n="send_shortcut">Run</span><span class="shortcut-dot"></span><kbd>⇧ ↵</kbd> <span data-i18n="newline_shortcut">New line</span></span></div>
+            <div class="composer-caption"><span id="composer-context"></span><span class="composer-shortcut"><kbd>↵</kbd> <span data-i18n="send_shortcut">Run</span> <kbd>⇧ ↵</kbd> <span data-i18n="newline_shortcut">New line</span></span></div>
           </div>
         </main>
 
         <aside id="project-panel" class="inspector" aria-label="Task inspector">
           <div class="inspector-tabs" role="group" aria-label="Inspector views">
-            <button type="button" class="inspector-tab active" data-view="run" data-i18n="run_label">Run</button>
-            <button type="button" class="inspector-tab" data-view="files" data-i18n="files_label">Files</button>
-            <button type="button" class="inspector-tab" data-view="changes"><span data-i18n="changes_label">Changes</span><span id="change-count" hidden></span></button>
-            <button type="button" class="inspector-tab" data-view="team" data-i18n="team_label">Team</button>
-            <button type="button" class="inspector-tab" data-view="branches" data-i18n="branches_label">Branches</button>
+            <button type="button" class="inspector-tab" data-view="run" data-i18n-title="run_label" aria-label="Run" aria-controls="inspector-run"><span data-icon="activity"></span></button>
+            <button type="button" class="inspector-tab" data-view="files" data-i18n-title="files_label" aria-label="Files" aria-controls="inspector-files"><span data-icon="folder"></span></button>
+            <button type="button" class="inspector-tab" data-view="changes" data-i18n-title="changes_label" aria-label="Changes" aria-controls="inspector-changes"><span data-icon="code"></span><span id="change-count" hidden></span></button>
+            <button type="button" class="inspector-tab" data-view="team" data-i18n-title="team_label" aria-label="Team" aria-controls="inspector-team"><span data-icon="layers"></span></button>
+            <button type="button" class="inspector-tab" data-view="branches" data-i18n-title="branches_label" aria-label="Branches" aria-controls="inspector-branches"><span data-icon="git"></span></button>
           </div>
+          <h2 id="inspector-heading" data-i18n="run_label">Run</h2>
           <section id="inspector-run" class="inspector-body">
             <div class="run-status"><span id="run-status-icon" class="run-status-icon" data-icon="activity"></span><div><strong id="run-status-title"></strong><p id="run-status-detail"></p></div></div>
             <dl class="run-facts">

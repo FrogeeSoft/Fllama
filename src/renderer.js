@@ -52,7 +52,8 @@ let persistChain = Promise.resolve();
 let workspaceState;
 let search = '';
 let inspectorView = 'run';
-let inspectorOpen = window.innerWidth > 790;
+const compactWorkspace = window.matchMedia('(max-width: 790px)');
+let inspectorOpen = !compactWorkspace.matches;
 let modelRequest = 0;
 let inspectorRequest = 0;
 let noticeTimer;
@@ -269,7 +270,8 @@ function renderTaskTabs() {
     open.type = 'button';
     open.title = task.title || tr('new_task');
     if (active) open.setAttribute('aria-current', 'true');
-    open.append(makeElement('span', 'task-dot ' + task.status), makeElement('span', '', open.title));
+    open.append(makeElement('span', '', open.title));
+    open.title += ', ' + statusName(task);
     open.onclick = () => selectTask(id);
     const close = makeElement('button', 'icon-action small');
     close.type = 'button';
@@ -317,10 +319,9 @@ function renderNavigation() {
       const item = makeElement('div', `task-row${task.id === active?.id ? ' active' : ''}`);
       const button = makeElement('button', 'task-select');
       button.type = 'button';
-      button.title = (task.title || tr('new_task')) + ' · ' + statusName(task);
+      button.title = (task.title || tr('new_task')) + ', ' + statusName(task);
       if (task.id === active?.id) button.setAttribute('aria-current', 'true');
-      const dot = makeElement('span', 'task-dot ' + task.status);
-      button.append(dot, makeElement('span', 'task-row-name', task.title || tr('new_task')));
+      button.append(makeElement('span', 'task-row-name', task.title || tr('new_task')));
       button.onclick = () => selectTask(task.id);
       item.append(button);
       if (!runs.has(task.id)) {
@@ -416,7 +417,7 @@ function renderAiMessage(div, state) {
   }
   const answer = div.querySelector(':scope > .answer-text');
   if (state.final && markdownHighlightEnabled && state.answer) answer.innerHTML = renderMarkdown(state.answer);
-  else if (!state.final && !state.answer) answer.innerHTML = '<span class="thinking"><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span></span>';
+  else if (!state.final && !state.answer && !thinking) answer.textContent = tr('status_running');
   else answer.textContent = state.answer || '';
 }
 
@@ -463,6 +464,9 @@ function renderInspector(refresh = false) {
   const root = taskRoot(task);
   $('project-panel').hidden = !inspectorOpen;
   $('toggle-inspector').setAttribute('aria-expanded', String(inspectorOpen));
+  const heading = $('inspector-heading');
+  heading.dataset.i18n = inspectorView + '_label';
+  heading.textContent = tr(heading.dataset.i18n);
   for (const button of document.querySelectorAll('.inspector-tab')) {
     const selected = button.dataset.view === inspectorView;
     button.classList.toggle('active', selected);
@@ -495,7 +499,7 @@ function inspectorTaskLink(task, detail, view) {
   button.type = 'button';
   const content = makeElement('span');
   content.append(makeElement('strong', '', task.title || tr('new_task')), makeElement('small', '', detail));
-  button.append(makeElement('span', 'task-dot ' + task.status), content);
+  button.append(content);
   button.onclick = () => {
     inspectorView = view;
     selectTask(task.id);
@@ -516,14 +520,14 @@ function renderTeam(task) {
   const phase = task.teamRun?.phase;
   host.append(makeElement('h2', 'team-phase', tr(phase ? 'team_' + phase : 'team_label')));
   if (!phase) {
-    const names = task.team?.map((worker) => PROVIDERS[worker.provider]).join(' · ');
+    const names = task.team?.map((worker) => PROVIDERS[worker.provider]).join(', ');
     host.append(makeElement('p', 'team-help', names || tr('team_empty')));
   }
   const members = workspaceState.tasks.filter((item) => item.parentTaskId === task.id && item.teamRound === task.teamRun?.id);
   if (members.length) {
     const list = makeElement('div', 'inspector-list');
     for (const member of members) {
-      const detail = [PROVIDERS[member.provider], statusName(member), member.worktree?.branch].filter(Boolean).join(' · ');
+      const detail = [PROVIDERS[member.provider], statusName(member), member.worktree?.branch].filter(Boolean).join(', ');
       list.append(inspectorTaskLink(member, detail, 'run'));
     }
     host.append(list);
@@ -595,7 +599,7 @@ function renderActivity(task, run) {
   if (!entries.length) host.append(makeElement('p', 'empty-activity', tr('no_activity')));
   else for (const entry of entries) {
     const item = makeElement('div', 'activity-item');
-    item.append(makeElement('span', 'timeline-dot'), makeElement('span', '', entry));
+    item.textContent = entry;
     host.append(item);
   }
 }
@@ -711,7 +715,7 @@ function setModelOptions(models, loading = false) {
   modelSelect.replaceChildren();
   if (!choices.length) modelSelect.append(new Option(tr(loading ? 'loading_label' : 'models_none'), ''));
   for (const model of choices) modelSelect.append(new Option(model === 'default' ? tr('default_model') : model, model));
-  modelSelect.append(new Option(tr('custom_model') + '…', CUSTOM_MODEL));
+  modelSelect.append(new Option(tr('custom_model'), CUSTOM_MODEL));
   if (!task.model && choices.length) {
     task.model = choices.includes(lastModel.get(task.provider)) ? lastModel.get(task.provider) : choices[0];
     saveWorkspace();
@@ -774,7 +778,7 @@ function renderBackendStatus() {
   } else if (known) {
     detail = tr(known.state === 'ready' ? 'provider_ready' : known.state === 'starting' ? 'loading_label' : 'provider_offline');
   }
-  element.textContent = PROVIDERS[provider] + ' · ' + detail;
+  element.textContent = PROVIDERS[provider] + ', ' + detail;
   element.title = known?.error || '';
   element.className = state || '';
 }
@@ -1058,6 +1062,12 @@ function bindWorkspace() {
     search = event.target.value.trim().toLocaleLowerCase();
     renderNavigation();
   };
+  compactWorkspace.addEventListener('change', ({ matches }) => {
+    if (matches && inspectorOpen) {
+      inspectorOpen = false;
+      renderInspector();
+    }
+  });
   $('toggle-inspector').onclick = () => {
     inspectorOpen = !inspectorOpen;
     renderInspector(true);
@@ -1085,14 +1095,6 @@ function bindWorkspace() {
     createTask(taskProject(task), { draft, provider: task.provider, worktree: task.worktree });
     providerSelect.focus();
   };
-  for (const button of document.querySelectorAll('[data-recipe]')) {
-    button.onclick = () => {
-      input.value = tr('prompt_' + button.dataset.recipe);
-      recordDraft();
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    };
-  }
   providerSelect.onchange = () => {
     const task = currentTask();
     task.provider = providerSelect.value;
@@ -1316,7 +1318,7 @@ Object.assign(i18n.en, {
   "model_name": "Name",
   "model_size": "Size",
   "model_type": "Type",
-  "model_downloading": "Downloading…",
+  "model_downloading": "Downloading",
   "model_downloaded": "Model downloaded.",
   "model_download_error": "Download failed.",
   "custom_model": "Enter model ID",
@@ -1341,18 +1343,8 @@ Object.assign(i18n.en, {
   "no_runs": "No active runs",
   "running_count": "{count} active",
   "inspector_label": "Toggle task inspector",
-  "starter_title": "What are we working on?",
   "starter_description": "Run a task with your agent of choice. Open a project to give it access to your code.",
-  "recipe_explore": "Explore a codebase",
-  "recipe_explore_detail": "Map the structure and entry points",
-  "recipe_build": "Implement a change",
-  "recipe_build_detail": "Turn a requirement into code",
-  "recipe_review": "Review code",
-  "recipe_review_detail": "Find bugs and missing tests",
-  "prompt_explore": "Explore this repository. Explain its architecture, key entry points, and how to run the project. Describe any gaps you find without modifying files.",
-  "prompt_build": "Implement the following change. Inspect the relevant code first, make the smallest complete change, and run the relevant checks.\n\nChange: ",
-  "prompt_review": "Review the code changes for bugs, regressions, and missing tests. List findings with file and line references. Do not modify files.",
-  "input_placeholder": "Describe a task for your agent…",
+  "input_placeholder": "Describe your task",
   "send_btn": "Run task",
   "stop_btn": "Stop",
   "provider_label": "Agent",
@@ -1396,7 +1388,7 @@ Object.assign(i18n.en, {
   "no_activity": "Tool activity will appear here.",
   "files_empty": "Open a project to browse its files.",
   "folder_empty": "This folder is empty.",
-  "loading_label": "Loading…",
+  "loading_label": "Loading",
   "changes_unavailable": "Open a Git project to review changes.",
   "changes_pending": "Run the task to create its worktree.",
   "changes_empty": "No file changes.",
@@ -1411,7 +1403,7 @@ Object.assign(i18n.en, {
   "provider_offline": "Unavailable",
   "you_label": "You",
   "thoughts_label": "Thoughts",
-  "thinking_label": "Thinking…",
+  "thinking_label": "Thinking",
   "opencode_folder": "Open a project folder to run OpenCode.",
   "empty_answer": "The agent returned no answer.",
   "project_prompt": "You are a coding agent working in the selected project folder. Use relative paths. Follow the user's instructions and summarize any changes and verification. If native tool calls are unavailable, emit one <tool>{\"name\":\"read_file\",\"arguments\":{\"path\":\"relative/path\"}}</tool> and wait for the result.",
@@ -1440,7 +1432,7 @@ Object.assign(i18n.ru, {
   "model_name": "Название",
   "model_size": "Размер",
   "model_type": "Тип",
-  "model_downloading": "Скачивается…",
+  "model_downloading": "Скачивается",
   "model_downloaded": "Модель скачана.",
   "model_download_error": "Не удалось скачать модель.",
   "custom_model": "Ввести ID модели",
@@ -1465,18 +1457,8 @@ Object.assign(i18n.ru, {
   "no_runs": "Нет активных запусков",
   "running_count": "Активных запусков: {count}",
   "inspector_label": "Показать или скрыть панель задачи",
-  "starter_title": "Над чем работаем?",
   "starter_description": "Выберите агента и опишите задачу. Откройте проект, чтобы дать агенту доступ к коду.",
-  "recipe_explore": "Изучить проект",
-  "recipe_explore_detail": "Разобрать структуру и точки входа",
-  "recipe_build": "Внести изменение",
-  "recipe_build_detail": "Реализовать задачу в коде",
-  "recipe_review": "Проверить код",
-  "recipe_review_detail": "Найти ошибки и пропущенные тесты",
-  "prompt_explore": "Изучи репозиторий. Объясни архитектуру, основные точки входа и способ запуска проекта. Опиши найденные пробелы без изменения файлов.",
-  "prompt_build": "Внеси изменение ниже. Сначала изучи соответствующий код, затем реализуй задачу и запусти нужные проверки.\n\nИзменение: ",
-  "prompt_review": "Проверь изменения кода на ошибки, регрессии и пропущенные тесты. Укажи файлы и строки. Файлы не изменяй.",
-  "input_placeholder": "Опишите задачу для агента…",
+  "input_placeholder": "Опишите задачу",
   "send_btn": "Запустить",
   "stop_btn": "Остановить",
   "provider_label": "Агент",
@@ -1520,7 +1502,7 @@ Object.assign(i18n.ru, {
   "no_activity": "Здесь будут видны вызовы инструментов.",
   "files_empty": "Откройте проект, чтобы просматривать файлы.",
   "folder_empty": "Папка пуста.",
-  "loading_label": "Загрузка…",
+  "loading_label": "Загрузка",
   "changes_unavailable": "Откройте Git-проект, чтобы просматривать изменения.",
   "changes_pending": "Запустите задачу, чтобы создать worktree.",
   "changes_empty": "Изменений в файлах нет.",
@@ -1535,7 +1517,7 @@ Object.assign(i18n.ru, {
   "provider_offline": "Недоступен",
   "you_label": "Вы",
   "thoughts_label": "Мысли",
-  "thinking_label": "Агент думает…",
+  "thinking_label": "Агент думает",
   "opencode_folder": "Откройте папку проекта для запуска OpenCode.",
   "empty_answer": "Агент не вернул ответ.",
   "project_prompt": "Ты агент разработки в выбранной папке проекта. Используй относительные пути. Следуй заданию пользователя и опиши изменения и проверки. Если прямой вызов инструментов недоступен, выведи один блок <tool>{\"name\":\"read_file\",\"arguments\":{\"path\":\"относительный/путь\"}}</tool> и дождись результата.",
@@ -1770,16 +1752,16 @@ async function refreshIntegration() {
       info.agent && info.agent.running
         ? tr("integrations_port").replace("{port}", info.agent.port)
         : tr("integrations_off") +
-          (info.agent && info.agent.error ? " · " + info.agent.error : "");
+          (info.agent && info.agent.error ? ", " + info.agent.error : "");
     el.textContent = [
       "Ollama: " +
         (info.ollamaRunning ? on : off) +
-        (info.ollamaBin ? " · " + info.ollamaBin : ""),
+        (info.ollamaBin ? ", " + info.ollamaBin : ""),
       "LM Studio: " + (info.lmstudioRunning ? on : off),
       ...Object.keys(CLI_AGENTS).map((id) => PROVIDERS[id] + ": " + (info.cli?.[id] ? yes : no)),
       "OpenCode: " +
         (info.opencodeRunning ? on : off) +
-        (info.opencodeBin ? " · " + info.opencodeBin : ""),
+        (info.opencodeBin ? ", " + info.opencodeBin : ""),
       agentLine,
     ].join("\n");
   } catch {
@@ -2330,7 +2312,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       .map(
         (m) => `
       <div class="models-list-item">
-        <span class="model-icon"></span><span class="model-name">${escapeHtml(m)}</span>
+        <span class="model-name">${escapeHtml(m)}</span>
         <button class="delete-model-btn" type="button" title="${escapeHtml(tr("model_remove"))}" data-model="${escapeHtml(m)}">×</button>
       </div>
     `,
